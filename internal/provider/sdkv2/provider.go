@@ -19,6 +19,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/feature/ec2/imds"
 	awsbase "github.com/hashicorp/aws-sdk-go-base/v2"
+	"github.com/hashicorp/aws-sdk-go-base/v2/useragent"
 	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
@@ -30,6 +31,7 @@ import (
 	"github.com/hashicorp/terraform-provider-aws/internal/flex"
 	"github.com/hashicorp/terraform-provider-aws/internal/provider/sdkv2/internal/attribute"
 	"github.com/hashicorp/terraform-provider-aws/internal/sdkv2/types/nullable"
+	intslices "github.com/hashicorp/terraform-provider-aws/internal/slices"
 	tftags "github.com/hashicorp/terraform-provider-aws/internal/tags"
 	tfunique "github.com/hashicorp/terraform-provider-aws/internal/unique"
 	"github.com/hashicorp/terraform-provider-aws/internal/verify"
@@ -279,6 +281,22 @@ func NewProvider(ctx context.Context) (*schema.Provider, error) {
 					Optional:    true,
 					Description: "Resolve an endpoint with FIPS capability",
 				},
+				"user_agent": {
+					Type:        schema.TypeList,
+					Optional:    true,
+					Description: "Product details to append to the User-Agent string sent in all AWS API calls.",
+					Elem:        &schema.Schema{Type: schema.TypeString},
+				},
+			},
+
+			// ProviderMetaSchema enables module-scoped User-Agent modifications
+			ProviderMetaSchema: map[string]*schema.Schema{
+				"user_agent": {
+					Type:        schema.TypeList,
+					Optional:    true,
+					Description: "Product details to append to the User-Agent string sent in all AWS API calls.",
+					Elem:        &schema.Schema{Type: schema.TypeString},
+				},
 			},
 
 			// Data sources and resources implemented using Terraform Plugin SDK
@@ -499,6 +517,10 @@ func (p *sdkProvider) configure(ctx context.Context, d *schema.ResourceData) (an
 		} else {
 			config.EC2MetadataServiceEnableState = imds.ClientEnabled
 		}
+	}
+
+	if v, ok := d.GetOk("user_agent"); ok && len(v.([]any)) > 0 {
+		config.UserAgent = expandUserAgent(v.([]any))
 	}
 
 	var c *conns.AWSClient
@@ -1209,4 +1231,13 @@ func validateTagPolicySeverityEnvVar(s string) diag.Diagnostics {
 		summaryInvalidEnvironmentVariableValue,
 		fmt.Sprintf(`%s must be one of "error", "warning", or "disabled"`, tftags.TagPolicyComplianceEnvVar),
 	)}
+}
+
+func expandUserAgent(ua []any) awsbase.UserAgentProducts {
+	return intslices.ApplyToAll(ua, func(v any) awsbase.UserAgentProduct {
+		if s, ok := v.(string); ok && s != "" {
+			return useragent.FromString(s)
+		}
+		return awsbase.UserAgentProduct{}
+	})
 }

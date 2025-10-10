@@ -5,10 +5,12 @@ package sdkv2
 
 import (
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	awsbase "github.com/hashicorp/aws-sdk-go-base/v2"
 	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -437,5 +439,59 @@ func popEnv(env []string) {
 	for _, e := range env {
 		k, v, _ := strings.Cut(e, "=")
 		os.Setenv(k, v)
+	}
+}
+
+func Test_parseUserAgent(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		s    string
+		want awsbase.UserAgentProduct
+	}{
+		{
+			"empty",
+			"",
+			awsbase.UserAgentProduct{},
+		},
+		{
+			"name only",
+			"my-product",
+			awsbase.UserAgentProduct{
+				Name: "my-product",
+			},
+		},
+		{
+			"name and version",
+			"my-product/v1.2.3",
+			awsbase.UserAgentProduct{
+				Name:    "my-product",
+				Version: "v1.2.3",
+			},
+		},
+		{
+			"name, version, and comment",
+			"my-product/v1.2.3 (a comment)",
+			awsbase.UserAgentProduct{
+				Name:    "my-product",
+				Version: "v1.2.3",
+				Comment: "a comment",
+			},
+		},
+		{
+			"all the slash",
+			"foo/bar/baz/qux",
+			awsbase.UserAgentProduct{},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := parseUserAgent(tt.s)
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("parseUserAgent() = %+v, want %+v", got, tt.want)
+			}
+		})
 	}
 }
